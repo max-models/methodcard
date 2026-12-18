@@ -59,7 +59,7 @@ ini_options.markers = ["convergence: an order-of-accuracy test of a method card"
 ## Document it
 
 In `docs/astro.config.mjs` of a site on the shared
-[starlight-theme](https://github.com/max-models/starlight-theme):
+[maxpages](https://github.com/max-models/maxpages):
 
 ```js
 export default defineDocs({ /* ... */ methodcard: true });

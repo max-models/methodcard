@@ -34,7 +34,7 @@ class Drift(Propagator, NumericalMethod):
 - **Docs**: a griffe extension adds a “Numerics” section to each
   method’s API page, and `methodcard export` gives the catalogue of the
   shared
-  [starlight-theme](https://github.com/max-models/starlight-theme)
+  [maxpages](https://github.com/max-models/maxpages)
   (`defineDocs({ methodcard: true })`), both without importing the code.
 - **Tests**: `TestMethodCards = method_suite("mypackage")` checks every
   card: SymPy rules against the implementation, observed against
