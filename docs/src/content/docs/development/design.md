@@ -82,6 +82,7 @@ static view and the runtime registry disagree, e.g. when `equations` is built fr
 
 | Test | Runs for | Checks |
 | --- | --- | --- |
+| `test_modules_import` | the package | every module imports; those that need a missing optional extra are skipped, with a message that names both |
 | `test_card` | every card | a docstring summary; the components are registered |
 | `test_docs_match` | every card | the card griffe reads equals the runtime one |
 | `test_symbolic` | each `symbolic` rule | the implementation matches the SymPy rule on random inputs (via `lambdify`) |
@@ -89,8 +90,30 @@ static view and the runtime registry disagree, e.g. when `equations` is built fr
 
 A bare SymPy expression on a function is evaluated with the function itself, its symbols named
 after the parameters. `Rule(expr, implementation=..., ranges=..., rtol=...)` covers classes and
-other signatures. The convergence tests carry the `convergence` marker, so a slow suite can skip
-them (`-m "not convergence"`) and run them nightly.
+other signatures. The convergence tests carry the `convergence` marker, which methodcard's
+pytest plugin registers, so a slow suite can skip them (`-m "not convergence"`) and run them
+nightly.
+
+A `Rule` also takes:
+
+- `atol` (default 0): the absolute tolerance. An identity that equals zero needs it, since a
+  relative one accepts no round-off there.
+- `fixed`: arguments held at one value, symbols of the rule (`{"degree": 3}`) or other arguments
+  of the implementation (`{"geometry": "cylindrical"}`).
+- `integers`: the names sampled as integers, both ends of their range included. A SymPy symbol
+  declared with `integer=True` is one already.
+
+`ranges` may name a symbol that cancels in the expression, such as a shift that must not change
+the result: it is sampled and passed to the implementation all the same. A name that neither the
+rule nor the implementation has is left out, so several rules can share one table of ranges.
+Complex ends sample the rectangle between them, and complex results are compared with their
+imaginary parts. The implementation may return an array of one value, also on a device (CuPy,
+PyTorch): it is copied to the host.
+
+A module whose import fails for want of an optional dependency (one of the package's extras) is
+skipped. A module imported under another name than its distribution's is named in the call:
+`method_suite("mypackage", optional=("cupy",))` for `cupy-cuda12x`. Every other import error
+fails the suite.
 
 ## Lean, later
 

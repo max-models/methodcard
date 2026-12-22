@@ -6,7 +6,9 @@ One line in a test module of the package::
 
     TestMethodCards = method_suite("freeofcharge")
 
-gives a test class with, for every registered method of the package:
+gives a test class with ``test_modules_import`` (every module imports; those that need a
+missing optional extra are skipped with a message) and, for every registered method of the
+package:
 
 - ``test_card``: the card is complete (a docstring summary, components registered);
 - ``test_docs_match``: the cards griffe reads for the docs equal the runtime ones;
@@ -17,6 +19,9 @@ gives a test class with, for every registered method of the package:
 from __future__ import annotations
 
 import importlib.util
+import re
+from collections.abc import Collection
+from importlib import metadata
 from pathlib import Path
 
 import pytest
@@ -33,6 +38,45 @@ def _search_path(package: str) -> Path:
     return Path(next(iter(spec.submodule_search_locations))).parent
 
 
+def _extras(package: str) -> tuple[dict[str, list[str]], set[str]]:
+    """The optional dependencies of a package with their extras, and the required ones."""
+    optional: dict[str, list[str]] = {}
+    required: set[str] = set()
+    for name in set(metadata.packages_distributions().get(package, ())):
+        for requirement in metadata.requires(name) or ():
+            match = re.match(r"[\w.-]+", requirement)
+            assert match is not None
+            module = re.sub(r"[-_.]+", "_", match[0]).lower()
+            extra = re.search(r"""extra\s*==\s*["']([^"']+)""", requirement)
+            if extra:
+                optional.setdefault(module, []).append(extra[1])
+            else:
+                required.add(module)
+    return optional, required
+
+
+def _missing_extra(
+    package: str, error: BaseException, optional: Collection[str]
+) -> str | None:
+    """What a module that failed to import lacks, if that is an optional dependency."""
+    cause: BaseException | None = error
+    while cause is not None and not isinstance(cause, ModuleNotFoundError):
+        # a package may raise its own ImportError, with a hint, from the original one
+        cause = cause.__cause__ if isinstance(cause, ImportError) else None
+    if cause is None or not cause.name:
+        return None
+    module = cause.name.split(".", 1)[0]
+    if module == package or importlib.util.find_spec(module) is not None:
+        return None
+    if module in optional:
+        return f"{module} (optional)"
+    extras, required = _extras(package)
+    key = module.lower()
+    if key not in extras or key in required:
+        return None
+    return f"{module} (extra {' or '.join(sorted(set(extras[key])))})"
+
+
 def _rule_keys(entry: Entry) -> list[str]:
     """The keys of an entry's rules; none if they need SymPy and it is missing."""
     try:
@@ -41,16 +85,32 @@ def _rule_keys(entry: Entry) -> list[str]:
         return []
 
 
-def method_suite(package: str) -> type:
+def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
     """A pytest test class checking every card of a package.
 
     Args:
         package: The top-level package; all its modules (outside ``tests``) are imported.
+        optional: Modules that may be missing, besides the dependencies of the package's
+            extras: those imported under another name than their distribution's
+            (``"cupy"`` of ``cupy-cuda12x``).
 
     Returns:
         The class; assign it to a name starting with ``Test``.
     """
+    if isinstance(optional, str):
+        raise TypeError("optional must be a collection of module names, not a string")
     failed = load(package)
+    skipped: dict[str, str] = {}
+    for module, error in list(failed.items()):
+        missing = _missing_extra(package, error, optional)
+        if missing is not None:
+            skipped[module] = missing
+            del failed[module]
+
+    def not_loaded(name: str) -> bool:
+        """Whether a card belongs to a module skipped for a missing extra."""
+        return any(name.startswith(f"{module}.") for module in skipped)
+
     found = entries(package)
     ids = list(found)
     rules = [(name, key) for name, entry in found.items() for key in _rule_keys(entry)]
@@ -68,6 +128,9 @@ def method_suite(package: str) -> type:
     class MethodSuite:
         def test_modules_import(self) -> None:
             assert not failed, f"modules that failed to import: {failed}"
+            if skipped:
+                reasons = [f"{module} needs {why}" for module, why in skipped.items()]
+                pytest.skip(f"modules not checked: {'; '.join(reasons)}")
 
         def test_has_cards(self) -> None:
             assert found, f"{package} registers no method cards"
@@ -76,7 +139,11 @@ def method_suite(package: str) -> type:
         def test_card(self, name: str) -> None:
             card = found[name].card
             assert card.summary, f"{name} needs a docstring"
-            missing = [part for part in card.components if part not in entries()]
+            missing = [
+                part
+                for part in card.components
+                if part not in entries() and not not_loaded(part)
+            ]
             assert not missing, f"{name}: components without a card: {missing}"
 
         @pytest.mark.parametrize("name", ids)
@@ -90,7 +157,9 @@ def method_suite(package: str) -> type:
             assert fields == found[name].card.to_dict()
 
         def test_no_docs_only_cards(self) -> None:
-            extra = sorted(set(docs_cards()) - set(found))
+            extra = sorted(
+                name for name in set(docs_cards()) - set(found) if not not_loaded(name)
+            )
             assert not extra, (
                 f"cards in the docs but not registered at runtime: {extra}"
             )

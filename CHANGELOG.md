@@ -3,6 +3,20 @@
 All notable changes to this project are documented in this file and maintained manually. The
 format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- `Rule` takes `atol`, `fixed` (arguments held at one value) and `integers`; a SymPy symbol with
+  `integer=True` is sampled as an integer.
+- `check_rule` samples every name in `ranges`, also a symbol that cancels in the expression,
+  and passes it to an implementation that takes it. It takes complex ranges and results, and
+  arrays of one value on a device (CuPy, PyTorch).
+- The `convergence` marker is registered by methodcard's pytest plugin: packages need no entry
+  in their pytest configuration.
+- `method_suite` skips the modules that need a missing optional extra, with a message that names
+  them; `optional=` names modules whose distribution has another name (`cupy`).
+
 ## [0.1.0] - 2026-11-02
 
 ### Added

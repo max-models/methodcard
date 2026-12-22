@@ -47,8 +47,11 @@ optional-dependencies.symbolic = [ "sympy" ]
 optional-dependencies.test = [ "pytest", "pytest-cov", "sympy" ]
 urls.Source = "https://github.com/max-models/methodcard"
 scripts.methodcard = "methodcard.export:main"
+entry-points.pytest11.methodcard = "methodcard_pytest"
 
 [tool.setuptools]
+package-dir."" = "src"
+py-modules = [ "methodcard_pytest" ]
 packages.find.where = [ "src" ]
 package-data."*" = [ "py.typed" ]
 
@@ -81,7 +84,6 @@ exclude = [ "**/tests" ]
 ini_options.testpaths = [ "src" ]
 ini_options.pythonpath = [ "src" ]
 ini_options.addopts = "-ra -p pytester"
-ini_options.markers = [ "convergence: an order-of-accuracy test of a method card (can be slow)" ]
 
 [tool.coverage]
 run.source = [ "methodcard" ]
