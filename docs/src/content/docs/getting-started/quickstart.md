@@ -49,12 +49,8 @@ from methodcard.testing import method_suite
 TestMethodCards = method_suite("mypackage")
 ```
 
-and the `convergence` marker in `pyproject.toml`:
-
-```toml
-[tool.pytest]
-ini_options.markers = ["convergence: an order-of-accuracy test of a method card"]
-```
+The tests of the orders of convergence carry the `convergence` marker, which methodcard registers
+with pytest: `pytest -m "not convergence"` leaves them out.
 
 ## Document it
 

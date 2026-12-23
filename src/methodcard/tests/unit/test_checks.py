@@ -1,10 +1,14 @@
 """Orders of convergence and SymPy rules."""
 
+import cmath
+import math
+
+import numpy as np
 import pytest
 import sympy
 
 from methodcard import ConvergenceProblem, Rule, observed_order
-from methodcard.checks import check_order, check_rule
+from methodcard.checks import _accepts, check_order, check_rule
 
 x, y = sympy.symbols("x y")
 
@@ -49,3 +53,139 @@ def test_check_rule():
         check_rule(x, None)
     with pytest.raises(TypeError, match="needs Rule"):
         check_rule(x, int)
+
+
+def test_rule_atol():
+    noisy = Rule(x - x, implementation=lambda: 1e-13)
+    with pytest.raises(AssertionError):
+        check_rule(noisy, None)
+    check_rule(Rule(x - x, implementation=lambda: 1e-13, atol=1e-12), None)
+    with pytest.raises(AssertionError):
+        check_rule(Rule(x - x, implementation=lambda: 1e-11, atol=1e-12), None)
+
+
+def test_rule_fixed():
+    seen = []
+
+    def power(x, y, name, table):
+        seen.append((y, name, table))
+        return x**y
+
+    rule = Rule(x**y, power, fixed={"y": 3, "name": "cubic", "table": [1, 2]})
+    check_rule(rule, None)
+    assert seen == [(3, "cubic", [1, 2])] * 16
+    with pytest.raises(AssertionError):
+        check_rule(Rule(x**y, lambda x, y: x**2, fixed={"y": 3}), None)
+    with pytest.raises(TypeError, match="unexpected keyword"):
+        check_rule(Rule(x, lambda x: x, fixed={"nmae": 1}), None)
+
+
+@pytest.mark.parametrize("sampled", [{"ranges": {"x": (0, 1)}}, {"integers": ("x",)}])
+def test_a_symbol_is_fixed_or_sampled(sampled):
+    with pytest.raises(ValueError, match=r"at once: \['x'\]"):
+        Rule(x * y, fixed={"x": 1.0}, **sampled)
+
+
+def test_rule_integers():
+    n = sympy.Symbol("n", integer=True)
+    m = sympy.Symbol("m")
+    seen = set()
+
+    def call(n, m):
+        assert type(n) is int and type(m) is int
+        seen.add((n, m))
+        return n * m
+
+    check_rule(Rule(n * m, call, {"n": (1, 3), "m": (-1, 1)}, integers=("m",)), None)
+    assert {n for n, _ in seen} == {1, 2, 3}  # both ends included
+    assert {m for _, m in seen} == {-1, 0, 1}
+    check_rule(sympy.factorial(n), lambda n: [1, 1, 2][n])  # 1 or 2 in (0.5, 2)
+    with pytest.raises(ValueError, match="n: no integer in the range"):
+        check_rule(Rule(n, ranges={"n": (0.2, 0.8)}), lambda n: n)
+    with pytest.raises(ValueError, match=r"unknown symbols: \['k'\]"):
+        check_rule(Rule(x, integers=("k",)), lambda x: x)
+    with pytest.raises(TypeError, match="collection of names"):
+        Rule(n, integers="n")
+
+
+def test_rule_samples_a_symbol_that_cancels():
+    offsets = []
+
+    def distance(x, y, shift):
+        offsets.append(shift)
+        return (x + shift) - (y + shift)
+
+    ranges = {"shift": (10.0, 20.0)}
+    check_rule(Rule(x - y, distance, ranges, rtol=1e-9, atol=1e-12), None)
+    assert len(set(offsets)) == 16
+    assert all(10 <= shift <= 20 for shift in offsets)
+    steps = []
+    kwargs = Rule(
+        x, lambda x, **more: steps.append(more["k"]) or x, {"k": (1, 9)}, integers=["k"]
+    )
+    check_rule(kwargs, None)
+    assert all(type(k) is int for k in steps) and len(set(steps)) > 3
+
+
+def test_a_range_the_implementation_does_not_take_is_left_out():
+    shared = {"x": (1, 2), "other": (3, 4)}  # one table of ranges for several rules
+    check_rule(Rule(x**2, ranges=shared), lambda x: x * x)
+
+
+def test_rule_complex_values():
+    z = sympy.Symbol("z")
+    ranges = {"z": (-1 - 2j, 3 + 1j)}
+    seen = []
+
+    def square(z):
+        seen.append(z)
+        return z * z
+
+    check_rule(Rule(z**2, square, ranges), None)
+    assert all(-1 <= v.real <= 3 and -2 <= v.imag <= 1 for v in seen)
+    check_rule(sympy.exp(sympy.I * x), lambda x: cmath.exp(1j * x))
+    check_rule(sympy.sqrt(-x), lambda x: 1j * math.sqrt(x))
+    with pytest.raises(AssertionError):  # the conjugate has the same real part
+        check_rule(sympy.exp(sympy.I * x), lambda x: cmath.exp(-1j * x))
+    with pytest.raises(AssertionError):
+        check_rule(x, lambda x: x * (1 + 1e-3j))
+
+
+class CupyLike:
+    """An array on a device: NumPy may not convert it, only ``get`` copies it."""
+
+    def __init__(self, value):
+        self.value = np.asarray(value)
+        self.dtype = self.value.dtype
+
+    def __array__(self, *args, **kwargs):
+        raise TypeError("implicit conversion to a NumPy array is not allowed")
+
+    def get(self):
+        return self.value
+
+
+class TorchLike(CupyLike):
+    """The same with PyTorch's way to the host."""
+
+    get = None
+
+    def detach(self):
+        return self
+
+    def cpu(self):
+        return self.value
+
+
+@pytest.mark.parametrize("array", [np.asarray, CupyLike, TorchLike])
+@pytest.mark.parametrize("wrap", [lambda value: value, lambda value: [value]])
+def test_rule_device_arrays(array, wrap):
+    check_rule(x * y, lambda x, y: array(wrap(x * y)))
+    with pytest.raises(AssertionError):
+        check_rule(x * y, lambda x, y: array(wrap(x + y)))
+    with pytest.raises(TypeError, match=r"one value, got shape \(2,\)"):
+        check_rule(x, lambda x: array([x, x]))
+
+
+def test_a_builtin_without_a_signature_gets_no_cancelled_symbol():
+    assert not _accepts(max, "x")
