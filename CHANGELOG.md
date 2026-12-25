@@ -7,6 +7,11 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Vector rules: a SymPy `Matrix` or a tuple of expressions is compared component by component.
+- `ConvergenceProblem` takes `norm`, which reduces the pointwise errors of `error`.
+- A rule function that raises fails its own test (`<card>-rules`), not the collection; rules whose
+  import fails are no longer left out without a word.
+- `python -m methodcard.export` runs the export.
 - `Rule` takes `atol`, `fixed` (arguments held at one value) and `integers`; a SymPy symbol with
   `integer=True` is sampled as an integer.
 - `check_rule` samples every name in `ranges`, also a symbol that cancels in the expression,

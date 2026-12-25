@@ -189,3 +189,66 @@ def test_rule_device_arrays(array, wrap):
 
 def test_a_builtin_without_a_signature_gets_no_cancelled_symbol():
     assert not _accepts(max, "x")
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [sympy.Matrix([x * y, x - y]), (x * y, x - y), sympy.Tuple(x * y, x - y)],
+)
+def test_vector_rule(rule):
+    check_rule(rule, lambda x, y: np.array([x * y, x - y]))
+    check_rule(rule, lambda x, y: (x * y, x - y))
+    with pytest.raises(AssertionError):
+        check_rule(rule, lambda x, y: np.array([x * y, x - y + 1e-3]))
+
+
+def test_vector_rule_shapes():
+    column = sympy.Matrix([x, x])
+    check_rule(column, lambda x: np.array([[x], [x]]))
+    check_rule(sympy.Matrix([[x, x]]), lambda x: np.array([x, x]))
+    check_rule(sympy.Matrix([[x, y], [0, x]]), lambda x, y: np.array([[x, y], [0, x]]))
+    check_rule(sympy.Matrix([x]), lambda x: np.array([x]))
+    # a scalar would broadcast against equal components
+    with pytest.raises(TypeError, match=r"shape \(2, 1\), got \(\)"):
+        check_rule(column, lambda x: x)
+    with pytest.raises(TypeError, match="shape"):
+        check_rule(column, lambda x: np.array([x, x, x]))
+    with pytest.raises(TypeError, match="shape"):
+        check_rule(sympy.Matrix([[x, x], [x, x]]), lambda x: np.full(4, x))
+    with pytest.raises(TypeError, match="shape"):
+        check_rule((x, x), lambda x: np.array([[x], [x]]))
+    with pytest.raises(TypeError, match="one value"):
+        check_rule(x, lambda x: np.array([x, x]))
+
+
+def test_vector_rule_from_a_device():
+    class Device:
+        dtype = float
+
+        def __init__(self, value):
+            self.value = value
+
+        def get(self):
+            return np.asarray(self.value)
+
+    check_rule((x, 2 * x), lambda x: Device([x, 2 * x]))
+    check_rule((x, 2 * x), lambda x: (Device(x), Device(2 * x)))
+
+
+def test_convergence_norm():
+    def error(h):
+        points = np.arange(0, 1, h)
+        return h**2 * (1 + points)
+
+    def rms(values):
+        return np.sqrt(np.mean(values**2))
+
+    problem = ConvergenceProblem(error, steps=(1 / 64, 1 / 128), norm=rms)
+    assert check_order(problem, 2)["order"] == pytest.approx(2, abs=0.01)
+    both = ConvergenceProblem(
+        lambda h: {"u": error(h), "v": error(h) * h}, problem.steps, norm=rms
+    )
+    assert check_order(both, {"u": 2, "v": 3}) == {
+        "u": pytest.approx(2, abs=0.01),
+        "v": pytest.approx(3, abs=0.01),
+    }

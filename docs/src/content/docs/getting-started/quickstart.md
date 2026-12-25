@@ -49,6 +49,12 @@ from methodcard.testing import method_suite
 TestMethodCards = method_suite("mypackage")
 ```
 
+A rule may be a vector, a SymPy `Matrix` or a tuple of expressions, for an implementation that
+returns an array of that shape.
+
+A `ConvergenceProblem` whose `error` returns the error at every point takes
+`norm=`, for example `lambda e: np.sqrt(np.mean(e**2))`.
+
 The tests of the orders of convergence carry the `convergence` marker, which methodcard registers
 with pytest: `pytest -m "not convergence"` leaves them out.
 
