@@ -12,7 +12,8 @@ package:
 
 - ``test_card``: the card is complete (a docstring summary, components registered);
 - ``test_docs_match``: the cards griffe reads for the docs equal the runtime ones;
-- ``test_symbolic``: each SymPy rule matches the implementation (needs ``sympy``);
+- ``test_symbolic``: each SymPy rule matches the implementation (needs ``sympy``); a
+  rule function that raises fails here, as ``<card>-rules``;
 - ``test_convergence``: the observed order matches ``order`` (marker ``convergence``).
 """
 
@@ -77,12 +78,15 @@ def _missing_extra(
     return f"{module} (extra {' or '.join(sorted(set(extras[key])))})"
 
 
-def _rule_keys(entry: Entry) -> list[str]:
-    """The keys of an entry's rules; none if they need SymPy and it is missing."""
+def _rule_keys(entry: Entry) -> list[str | None]:
+    """The keys of an entry's rules; ``None`` alone if they cannot be built.
+
+    A rule function that raises must not break the collection, nor hide its rules.
+    """
     try:
         return list(entry.rules())
-    except ImportError:
-        return []
+    except Exception:
+        return [None]
 
 
 def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
@@ -113,7 +117,11 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
 
     found = entries(package)
     ids = list(found)
-    rules = [(name, key) for name, entry in found.items() for key in _rule_keys(entry)]
+    rules = [
+        pytest.param(name, key, id=f"{name}-{'rules' if key is None else key}")
+        for name, entry in found.items()
+        for key in _rule_keys(entry)
+    ]
     problems = [name for name, entry in found.items() if entry.problem is not None]
     static: dict[str, dict] = {}
 
@@ -165,9 +173,18 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
             )
 
         @pytest.mark.parametrize(("name", "key"), rules)
-        def test_symbolic(self, name: str, key: str) -> None:
+        def test_symbolic(self, name: str, key: str | None) -> None:
             pytest.importorskip("sympy")
             entry: Entry = found[name]
+            if key is None:  # the rules could not be built at collection
+                try:
+                    entry.rules()
+                except ImportError as error:
+                    missing = _missing_extra(package, error, optional)
+                    if missing is None:
+                        raise
+                    pytest.skip(f"the rules need {missing}")
+                pytest.fail(f"{name}: the rules failed at collection, not on a retry")
             assert key in entry.card.equations, f"{name}: rule {key!r} has no equation"
             check_rule(entry.rules()[key], entry.obj)
 
