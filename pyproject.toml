@@ -89,3 +89,4 @@ ini_options.addopts = "-ra -p pytester"
 run.source = [ "methodcard" ]
 run.omit = [ "*/tests/*" ]
 report.show_missing = true
+report.fail_under = 95
