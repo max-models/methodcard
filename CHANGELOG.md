@@ -7,6 +7,9 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `methodcard search <words>` and `methodcard show <name>` find methods in the cards of every checkout
+  below a folder (`--root`), without importing them.
+- `methodcard export --format markdown`: the cards of a package as one page for GitHub.
 - `supports`: what a method takes (dimensions, a magnetic field, several ranks, ...) as literals by key,
   in the card, the docs and the export.
 - Vector rules: a SymPy `Matrix` or a tuple of expressions is compared component by component.
