@@ -7,6 +7,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `supports`: what a method takes (dimensions, a magnetic field, several ranks, ...) as literals by key,
+  in the card, the docs and the export.
 - Vector rules: a SymPy `Matrix` or a tuple of expressions is compared component by component.
 - `ConvergenceProblem` takes `norm`, which reduces the pointwise errors of `error`.
 - A rule function that raises fails its own test (`<card>-rules`), not the collection; rules whose

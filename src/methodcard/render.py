@@ -20,6 +20,23 @@ def order_text(order: int | dict[str, int] | None) -> str:
     return str(order)
 
 
+def supports_text(value: object) -> str:
+    """What is supported, in words: ``"yes"``, ``"no"`` or ``"1D, 2D"``."""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, (tuple, list)):
+        return ", ".join(supports_text(item) for item in value) or "none"
+    return str(value)
+
+
+def _supports(card: MethodCard) -> tuple[str, ...]:
+    """One ``key: value`` line for each thing the card declares."""
+    return tuple(
+        f"{key.replace('_', ' ')}: {supports_text(value)}"
+        for key, value in card.supports.items()
+    )
+
+
 def markdown(card: MethodCard, *, title: bool = False) -> str:
     """The card as Markdown, with each equation in a ``$$`` block.
 
@@ -41,6 +58,7 @@ def markdown(card: MethodCard, *, title: bool = False) -> str:
     if card.order is not None:
         lines += [f"Order of accuracy: {order_text(card.order)}.", ""]
     for label, items in (
+        ("Supports", _supports(card)),
         ("Assumptions", card.assumptions),
         ("References", card.references),
         ("Built from", tuple(f"`{name}`" for name in card.components)),
@@ -65,6 +83,7 @@ def describe(card: MethodCard) -> str:
     if card.order is not None:
         lines.append(f"  order: {order_text(card.order)}")
     for label, items in (
+        ("supports", _supports(card)),
         ("assumes", card.assumptions),
         ("see", card.references),
         ("built from", card.components),

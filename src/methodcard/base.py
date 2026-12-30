@@ -41,6 +41,7 @@ def method(
     references: Sequence[str] = (),
     lean_theorems: Sequence[str] = (),
     components: Sequence[Any] = (),
+    supports: Mapping[str, Any] | None = None,
     symbolic: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None = None,
     problem: Callable[[], Any] | None = None,
 ) -> Callable[[T], T]:
@@ -56,6 +57,8 @@ def method(
         references: Papers or textbook sections.
         lean_theorems: Qualified names of Lean theorems about the scheme.
         components: The methods a composite scheme is built from (objects or names).
+        supports: What the method takes, e.g. ``{"dimensions": ("1D", "2D"), "ranks": False}``;
+            the package chooses the keys and tests the claims.
         symbolic: SymPy rules by equation key, checked against the implementation; or
             a function returning them, so that the package imports SymPy only in tests.
         problem: Returns a :class:`~methodcard.ConvergenceProblem`, checked against ``order``.
@@ -74,6 +77,7 @@ def method(
             references=references,
             lean_theorems=lean_theorems,
             components=_components(components, name),
+            supports=supports,
             summary=summary(obj),
         )
         register(Entry(obj, card, _symbolic(symbolic, name), problem))
@@ -106,6 +110,7 @@ class NumericalMethod:
     references: ClassVar[Sequence[str]] = ()
     lean_theorems: ClassVar[Sequence[str]] = ()
     components: ClassVar[Sequence[Any]] = ()
+    supports: ClassVar[Mapping[str, Any]] = {}
     symbolic: ClassVar[Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None] = (
         None
     )
@@ -130,6 +135,7 @@ class NumericalMethod:
             references=cls.references,
             lean_theorems=cls.lean_theorems,
             components=_components(cls.components, name),
+            supports=cls.supports,
             summary=summary(cls),
         )
         cls._methodcard = card
