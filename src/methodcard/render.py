@@ -95,14 +95,14 @@ def describe(card: MethodCard) -> str:
     return "\n".join(lines)
 
 
-def _github(text: str) -> str:
-    """Inline math as GitHub shows it reliably: ``$`x`$``, also next to punctuation."""
-    return re.sub(r"(``[^`]+``|`[^`]+`)|\$([^$`]+)\$", _inline, text)
-
-
 def _inline(match: re.Match[str]) -> str:
     """A code span as it is, a formula in GitHub's own delimiters."""
     return match[1] or f"$`{match[2]}`$"
+
+
+def _github(text: str) -> str:
+    """Inline math as GitHub shows it reliably: ``$`x`$``, also next to punctuation."""
+    return re.sub(r"(``[^`]+``|`[^`]+`)|\$([^$`]+)\$", _inline, text)
 
 
 def page(data: dict[str, Any]) -> str:
