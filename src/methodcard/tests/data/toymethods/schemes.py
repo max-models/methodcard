@@ -85,6 +85,7 @@ class Leapfrog(Scheme):
     }
     order = {"x": 2, "v": 2}
     components = (Kick, Drift)
+    supports = {"dimensions": ("1D", "2D"), "magnetic_field": False, "stages": 3}
     lean_theorems = ("Propagators.leapfrog_symplectic",)
 
     @classmethod

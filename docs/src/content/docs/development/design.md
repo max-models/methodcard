@@ -51,6 +51,7 @@ Rules:
 | `references` | `tuple[str, ...]` | Papers or textbook sections |
 | `lean_theorems` | `tuple[str, ...]` | Qualified names of Lean theorems about the scheme |
 | `components` | `tuple` | The methods a composite scheme is built from |
+| `supports` | `dict[str, bool \| int \| str \| tuple]` | What the method takes, by key: `{"dimensions": ("1D", "2D"), "ranks": False}`. The package chooses the keys and tests the claims |
 | `symbolic` | `dict[str, sympy.Expr \| Rule]` | Runtime only: SymPy rules by equation key |
 | `convergence_problem` / `problem=` | callable | Runtime only: returns a `ConvergenceProblem` |
 
