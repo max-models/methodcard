@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import re
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from methodcard.card import MethodCard
@@ -92,3 +93,50 @@ def describe(card: MethodCard) -> str:
         if items:
             lines.append(f"  {label}: " + "; ".join(items))
     return "\n".join(lines)
+
+
+def _github(text: str) -> str:
+    """Inline math as GitHub shows it reliably: ``$`x`$``, also next to punctuation."""
+    return re.sub(r"(``[^`]+``|`[^`]+`)|\$([^$`]+)\$", _inline, text)
+
+
+def _inline(match: re.Match[str]) -> str:
+    """A code span as it is, a formula in GitHub's own delimiters."""
+    return match[1] or f"$`{match[2]}`$"
+
+
+def page(data: dict[str, Any]) -> str:
+    """All cards of a package as one Markdown page for GitHub, by module.
+
+    Args:
+        data: What `methodcard.export.export` returns.
+
+    Returns:
+        The page: a heading per module and per method, equations in ``math`` blocks.
+    """
+    modules: dict[str, list[dict[str, Any]]] = {}
+    for card in data["cards"]:
+        modules.setdefault(card["module"], []).append(card)
+    lines = [f"# {data['package']}: the equations", ""]
+    for module, cards in sorted(modules.items()):
+        lines += [f"## {module}", ""]
+        for card in cards:
+            title = card["name"].removeprefix(f"{module}.")
+            lines += [f"### {title}", ""]
+            if card["summary"]:
+                lines += [_github(card["summary"]), ""]
+            for key, tex in card["equations"].items():
+                lines += [f"*{key.replace('_', ' ')}*", "", "```math", tex, "```", ""]
+            facts = []
+            if card["order"] is not None:
+                facts.append(f"- Order of accuracy: {order_text(card['order'])}")
+            facts += [
+                f"- Supports {key.replace('_', ' ')}: {supports_text(value)}"
+                for key, value in card["supports"].items()
+            ]
+            facts += [f"- Assumes: {_github(item)}" for item in card["assumptions"]]
+            facts += [f"- Built from `{item}`" for item in card["components"]]
+            facts += [f"- See {_github(item)}" for item in card["references"]]
+            if facts:
+                lines += [*facts, ""]
+    return "\n".join(lines).rstrip() + "\n"
