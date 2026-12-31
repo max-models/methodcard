@@ -10,12 +10,21 @@ docstring and stores the card in ``obj.extra["methodcard"]``. Use it as
 from __future__ import annotations
 
 import ast
+from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from griffe import Attribute, Class, Docstring, Extension, Function, Object, logger
 
 from methodcard.card import FIELDS, MethodCard
-from methodcard.evidence import RUNTIME_FIELDS, is_method_decorator
+from methodcard.evidence import (
+    RUNTIME_FIELDS,
+    card_fingerprint,
+    code_fingerprint,
+    is_method_decorator,
+    read,
+    state,
+)
 from methodcard.render import markdown
 
 #: Where the cards are stored in ``obj.extra``.
@@ -89,8 +98,23 @@ def _canonical(obj: Object, path: str) -> str:
         return path
 
 
-def attach(obj: Object, fields: dict[str, Any]) -> MethodCard | None:
-    """Build the card of an object, store it and append it to the docstring."""
+def attach(
+    obj: Object,
+    fields: dict[str, Any],
+    directory: Path,
+    records: Mapping[str, Mapping[str, Any]],
+) -> MethodCard | None:
+    """Build the card of an object, store it and append it to the docstring.
+
+    Args:
+        obj: The method.
+        fields: The fields of its card.
+        directory: The folder of its package.
+        records: What the tests of the cards showed (`methodcard.evidence.read`).
+
+    Returns:
+        The card, ``None`` if its fields are wrong.
+    """
     fields = {key: value for key, value in fields.items() if value is not None}
     if "components" in fields:
         fields["components"] = tuple(
@@ -103,13 +127,24 @@ def attach(obj: Object, fields: dict[str, Any]) -> MethodCard | None:
     except TypeError as error:
         logger.warning("methodcard: %s", error)
         return None
-    obj.extra[NAMESPACE] = {"card": card.to_dict(), "kind": obj.kind.value}
+    data = card.to_dict()
+    evidence, changed = state(
+        records.get(card.name),
+        code_fingerprint(directory, card.name),
+        card_fingerprint(data),
+    )
+    obj.extra[NAMESPACE] = {
+        "card": data,
+        "evidence": evidence,
+        "changed": changed,
+        "kind": obj.kind.value,
+    }
     if obj.is_class:
         for name in CARD_ATTRIBUTES:
             member = obj.members.get(name)
             if member is not None and not member.is_alias and member.is_attribute:
                 del obj.members[name]
-    section = markdown(card)
+    section = markdown(card, evidence=evidence)
     if obj.docstring:
         obj.docstring.value = f"{doc.rstrip()}\n\n{section}"
     else:
@@ -170,5 +205,11 @@ class MethodcardExtension(Extension):
     def on_package(self, *, pkg: Any, **kwargs: Any) -> None:
         """Build the cards of the package that has been loaded."""
         found, self._found = self._found, []
+        if not found:
+            return
+        if not isinstance(pkg.filepath, Path):
+            raise ValueError(f"{pkg.path} is a namespace package; give its directory")
+        directory = pkg.filepath.parent
+        records = read(directory)
         for obj, fields in found:
-            attach(obj, fields)
+            attach(obj, fields, directory, records)

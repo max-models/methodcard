@@ -5,6 +5,7 @@ import sys
 import textwrap
 from pathlib import Path
 
+import griffe
 import pytest
 
 from methodcard import ConservationProblem, StabilityProblem, card, evidence, load
@@ -12,6 +13,7 @@ from methodcard.card import MethodCard
 from methodcard.checks import check_conserved, check_limit
 from methodcard.evidence import FILE, code_fingerprint, state, update
 from methodcard.export import export, main
+from methodcard.griffe_extension import MethodcardExtension
 from methodcard.proofs import catalogue, find_catalogue, run_check
 from methodcard.render import describe, markdown, page
 from methodcard.search import search
@@ -131,6 +133,13 @@ def test_the_records_follow_the_code_and_the_card(package):
     text = (package / FILE).read_text()
     card = {c["name"]: c for c in export("evident", [package.parent])["cards"]}[NAME]
     assert card["evidence"] == {"equations.twice": "rule"} and not card["changed"]
+    # the API reference shows it in the docstring
+    root = griffe.load(
+        "evident",
+        search_paths=[str(package.parent)],
+        extensions=griffe.load_extensions(MethodcardExtension()),
+    )
+    assert "*twice* (checked by a SymPy rule)" in root["methods.twice"].docstring.value
     # another run of one test keeps the rest, a failure takes its claim away
     update(package, [(NAME, "conserves.sign", "tested", True)])
     assert len(json.loads((package / FILE).read_text())[NAME]["evidence"]) == 2
