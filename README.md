@@ -37,7 +37,10 @@ class Drift(Propagator, NumericalMethod):
   (`defineDocs({ methodcard: true })`), both without importing the code.
 - **Tests**: `TestMethodCards = method_suite("mypackage")` checks every
   card: SymPy rules against the implementation, observed against
-  declared orders, and the docs against the runtime.
+  declared orders, conserved quantities, stability limits, and the docs
+  against the runtime. `pytest --methodcard-update` records what backs
+  each claim, and a method whose code changes without its card gives a
+  warning.
 
 Documentation: <https://max-models.github.io/methodcard/>
 

@@ -192,7 +192,7 @@ def test_suite_reports_problems(suite_project):
         '''
     )
     result = project.runpytest_subprocess("-q", "-p", "no:cacheprovider")
-    result.assert_outcomes(passed=9, failed=5)
+    result.assert_outcomes(passed=10, failed=5)
     result.stdout.fnmatch_lines(
         [
             "*needs a docstring*",

@@ -7,6 +7,14 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `pytest --methodcard-update` records what backs each claim of a card (a SymPy rule, a measured
+  order, a test, a proof) in `methodcards.json`; the card, the docs, the export and
+  `methodcard.evidence` show it.
+- `conserves` and `limits`: conserved quantities and stability limits, tested with a
+  `ConservationProblem` or `StabilityProblem` from `checks`.
+- `proofs`: the written proofs of a method by ID, looked up in a catalogue (`METHODCARD_PROOFS`).
+- `methodcard changed <package>` and a warning of `method_suite` name the methods whose code changed
+  while their card did not.
 - `methodcard search <words>` and `methodcard show <name>` find methods in the cards of every checkout
   below a folder (`--root`), without importing them.
 - `methodcard export --format markdown`: the cards of a package as one page for GitHub.

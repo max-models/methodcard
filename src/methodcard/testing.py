@@ -14,20 +14,30 @@ package:
 - ``test_docs_match``: the cards griffe reads for the docs equal the runtime ones;
 - ``test_symbolic``: each SymPy rule matches the implementation (needs ``sympy``); a
   rule function that raises fails here, as ``<card>-rules``;
-- ``test_convergence``: the observed order matches ``order`` (marker ``convergence``).
+- ``test_convergence``: the observed order matches ``order`` (marker ``convergence``);
+- ``test_conserves`` and ``test_limits``: each key holds in its problem of ``checks``;
+- ``test_proofs``: each proof is in the catalogue and its numerical check passes; skipped
+  without the catalogue (``METHODCARD_PROOFS`` or ``method_suite(..., proofs=folder)``).
+
+``test_code_and_cards`` warns about methods whose code changed while the card did not. With
+``--methodcard-update`` the results go into ``methodcards.json`` (:mod:`methodcard.evidence`).
 """
 
 from __future__ import annotations
 
 import importlib.util
 import re
+import warnings
 from collections.abc import Collection
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from methodcard.checks import check_order, check_rule
+from methodcard.checks import check_conserved, check_limit, check_order, check_rule
+from methodcard.evidence import MethodCardWarning
+from methodcard.proofs import catalogue, find_catalogue, run_check
 from methodcard.registry import Entry, entries, load
 
 
@@ -89,7 +99,12 @@ def _rule_keys(entry: Entry) -> list[str | None]:
         return [None]
 
 
-def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
+def method_suite(
+    package: str,
+    *,
+    optional: Collection[str] = (),
+    proofs: str | Path | None = None,
+) -> type:
     """A pytest test class checking every card of a package.
 
     Args:
@@ -97,6 +112,8 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
         optional: Modules that may be missing, besides the dependencies of the package's
             extras: those imported under another name than their distribution's
             (``"cupy"`` of ``cupy-cuda12x``).
+        proofs: The folder of the catalogue of proofs; that of the environment variable
+            ``METHODCARD_PROOFS`` if left out.
 
     Returns:
         The class; assign it to a name starting with ``Test``.
@@ -123,7 +140,22 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
         for key in _rule_keys(entry)
     ]
     problems = [name for name, entry in found.items() if entry.problem is not None]
+    conserved, limited, proved = (
+        [
+            pytest.param(name, key, id=f"{name}-{key}")
+            for name, entry in found.items()
+            for key in getattr(entry.card, field)
+        ]
+        for field in ("conserves", "limits", "proofs")
+    )
+    directory = str(_search_path(package) / package)
     static: dict[str, dict] = {}
+
+    def problem_of(name: str, key: str) -> Any:
+        """The test problem of a key of ``conserves`` or ``limits``."""
+        checks = found[name].checks
+        assert key in checks, f"{name}: {key} is declared, but checks has no {key!r}"
+        return checks[key]()
 
     def docs_cards() -> dict[str, dict]:
         if not static:
@@ -144,7 +176,8 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
             assert found, f"{package} registers no method cards"
 
         @pytest.mark.parametrize("name", ids)
-        def test_card(self, name: str) -> None:
+        def test_card(self, name: str, record_property: Any) -> None:
+            record_property("methodcard", (directory, name, "", ""))
             card = found[name].card
             assert card.summary, f"{name} needs a docstring"
             missing = [
@@ -153,6 +186,8 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
                 if part not in entries() and not not_loaded(part)
             ]
             assert not missing, f"{name}: components without a card: {missing}"
+            unknown = set(found[name].checks) - {*card.conserves, *card.limits}
+            assert not unknown, f"{name}: checks of undeclared keys: {sorted(unknown)}"
 
         @pytest.mark.parametrize("name", ids)
         def test_docs_match(self, name: str) -> None:
@@ -173,7 +208,9 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
             )
 
         @pytest.mark.parametrize(("name", "key"), rules)
-        def test_symbolic(self, name: str, key: str | None) -> None:
+        def test_symbolic(
+            self, name: str, key: str | None, record_property: Any
+        ) -> None:
             pytest.importorskip("sympy")
             entry: Entry = found[name]
             if key is None:  # the rules could not be built at collection
@@ -186,15 +223,61 @@ def method_suite(package: str, *, optional: Collection[str] = ()) -> type:
                     pytest.skip(f"the rules need {missing}")
                 pytest.fail(f"{name}: the rules failed at collection, not on a retry")
             assert key in entry.card.equations, f"{name}: rule {key!r} has no equation"
+            claim = f"equations.{key}"
+            record_property("methodcard", (directory, name, claim, "rule"))
             check_rule(entry.rules()[key], entry.obj)
 
         @pytest.mark.convergence
         @pytest.mark.parametrize("name", problems)
-        def test_convergence(self, name: str) -> None:
+        def test_convergence(self, name: str, record_property: Any) -> None:
+            record_property("methodcard", (directory, name, "order", "measured"))
             entry = found[name]
             assert entry.card.order is not None, f"{name}: a problem but no order"
             assert entry.problem is not None
             check_order(entry.problem(), entry.card.order)
 
+        @pytest.mark.parametrize(("name", "key"), conserved)
+        def test_conserves(self, name: str, key: str, record_property: Any) -> None:
+            claim = f"conserves.{key}"
+            record_property("methodcard", (directory, name, claim, "tested"))
+            check_conserved(problem_of(name, key), found[name].card.conserves[key])
+
+        @pytest.mark.parametrize(("name", "key"), limited)
+        def test_limits(self, name: str, key: str, record_property: Any) -> None:
+            record_property("methodcard", (directory, name, f"limits.{key}", "tested"))
+            check_limit(problem_of(name, key), found[name].card.limits[key])
+
+        @pytest.mark.parametrize(("name", "key"), proved)
+        def test_proofs(self, name: str, key: str, record_property: Any) -> None:
+            root = find_catalogue(proofs)
+            if root is None:
+                pytest.skip("no catalogue of proofs: set METHODCARD_PROOFS")
+            proof = catalogue(root).get(key)
+            kind = "reviewed" if proof and proof.reviewed else "not reviewed"
+            record_property("methodcard", (directory, name, f"proofs.{key}", kind))
+            assert proof is not None, f"{name}: no proof {key} is written in {root}"
+            failed = run_check(proof.folder)
+            assert not failed, f"{name}: the check of {key} fails:\n{failed}"
+
+        def test_code_and_cards(self, request: pytest.FixtureRequest) -> None:
+            if request.config.getoption("--methodcard-update", default=False):
+                pytest.skip("the records are being written")
+            changed = [name for name, card in docs_cards().items() if card["changed"]]
+            if changed:
+                warnings.warn(
+                    f"the code changed since the card was checked: {', '.join(changed)};"
+                    " read the cards, then run pytest --methodcard-update",
+                    MethodCardWarning,
+                    stacklevel=1,
+                )
+
+    # a package that declares none of a kind has no test for it, rather than a skipped one
+    for name, params in (
+        ("test_conserves", conserved),
+        ("test_limits", limited),
+        ("test_proofs", proved),
+    ):
+        if not params:
+            delattr(MethodSuite, name)
     MethodSuite.__name__ = MethodSuite.__qualname__ = f"MethodSuite[{package}]"
     return MethodSuite

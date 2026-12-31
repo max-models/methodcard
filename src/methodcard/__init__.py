@@ -7,7 +7,14 @@ import scope_profiler as sp
 from methodcard._profiling import PROFILE_TAGS
 from methodcard.base import NumericalMethod, method
 from methodcard.card import MethodCard
-from methodcard.checks import ConvergenceProblem, Rule, observed_order
+from methodcard.checks import (
+    ConservationProblem,
+    ConvergenceProblem,
+    Rule,
+    StabilityProblem,
+    observed_order,
+)
+from methodcard.evidence import evidence
 from methodcard.registry import card, entries, load, registry
 from methodcard.render import describe
 
@@ -20,13 +27,16 @@ except PackageNotFoundError:  # not installed, e.g. run from a source tree
 sp.register_opt_in_tag(*PROFILE_TAGS)
 
 __all__ = [
+    "ConservationProblem",
     "ConvergenceProblem",
     "MethodCard",
     "NumericalMethod",
     "Rule",
+    "StabilityProblem",
     "card",
     "describe",
     "entries",
+    "evidence",
     "load",
     "method",
     "observed_order",

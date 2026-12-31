@@ -126,6 +126,76 @@ def check_order(
     return observed
 
 
+@dataclass(frozen=True)
+class ConservationProblem:
+    """A test problem for a conserved quantity.
+
+    Attributes:
+        drift: The change of the quantity over a run with one step size, relative to a
+            scale that is not zero (the initial energy, the sum of the absolute momenta).
+        steps: The step sizes; at least two for a drift with an order.
+        rtol: The round-off that ``"exact"`` allows. ``False`` asks for a drift a
+            thousand times above it.
+        tolerance: How far the observed order may be from the declared one.
+    """
+
+    drift: Callable[[float], float]
+    steps: Sequence[float]
+    rtol: float = 1e-12
+    tolerance: float = 0.1
+
+
+@dataclass(frozen=True)
+class StabilityProblem:
+    """A test problem for a stability limit.
+
+    Attributes:
+        growth: The amplitude after a run over the initial one, at one value of the
+            criterion. The run has to be long enough for an instability to show just
+            above the limit.
+        margin: The run is tested at the limit times one minus and one plus this.
+        bound: The growth up to which a run is stable.
+    """
+
+    growth: Callable[[float], float]
+    margin: float = 0.02
+    bound: float = 100.0
+
+
+def check_conserved(problem: ConservationProblem, claim: Any) -> None:
+    """Check a claim of ``conserves``: ``"exact"``, the order of the drift, or ``False``.
+
+    Raises:
+        AssertionError: If the quantity does not behave as declared.
+    """
+    drifts = [abs(float(problem.drift(step))) for step in problem.steps]
+    if claim == "exact":
+        assert max(drifts) <= problem.rtol, f"declared exact, drifts by {drifts}"
+    elif claim is False:
+        floor = 1e3 * problem.rtol
+        assert max(drifts) > floor, f"declared not conserved, drifts by {drifts} only"
+    else:
+        observed = observed_order(problem.steps, drifts)
+        assert abs(observed - claim) <= problem.tolerance, (
+            f"the drift has the observed order {observed:.3f}, declared {claim}"
+            f" (drifts {drifts})"
+        )
+
+
+def check_limit(problem: StabilityProblem, limit: float) -> None:
+    """Check a stability limit from both sides.
+
+    Raises:
+        AssertionError: If a run just below the limit grows, or one just above does not.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        below = float(problem.growth(limit * (1 - problem.margin)))
+        above = float(problem.growth(limit * (1 + problem.margin)))
+    assert below <= problem.bound, f"unstable below {limit}: grows by {below:.3g}"
+    # an overflow (inf or nan) is an instability
+    assert not above <= problem.bound, f"stable above {limit}: grows by {above:.3g}"
+
+
 def _accepts(call: Callable[..., Any], name: str) -> bool:
     """Whether ``call`` takes the keyword argument ``name``."""
     try:

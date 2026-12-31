@@ -46,7 +46,7 @@ REQUIRES = ["numpy", 'absent-solver>=2; extra == "fast"', "absent_core<3"]
 
 def test_a_module_that_needs_a_missing_extra_is_skipped(package):
     result = package("toyextra", "import absent_solver.krylov\n", REQUIRES)
-    result.assert_outcomes(passed=4, skipped=3)  # two empty parameter sets
+    result.assert_outcomes(passed=5, skipped=3)  # two empty parameter sets
     result.stdout.fnmatch_lines(
         ["*modules not checked: toyextra.solver needs absent_solver (extra fast)*"]
     )
@@ -59,12 +59,12 @@ def test_an_import_error_with_a_hint_is_followed_to_its_cause(package):
         "    raise ImportError('install toyhint[fast]') from error\n"
     )
     result = package("toyhint", imports, REQUIRES)
-    result.assert_outcomes(passed=4, skipped=3)
+    result.assert_outcomes(passed=5, skipped=3)
 
 
 def test_a_module_named_optional_is_skipped(package):
     result = package("toynamed", "import absent_gpu\n", [], optional=("absent_gpu",))
-    result.assert_outcomes(passed=4, skipped=3)
+    result.assert_outcomes(passed=5, skipped=3)
     result.stdout.fnmatch_lines(["*toynamed.solver needs absent_gpu (optional)*"])
 
 

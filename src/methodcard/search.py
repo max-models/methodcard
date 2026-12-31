@@ -102,6 +102,9 @@ def _texts(card: dict[str, Any]) -> Iterator[tuple[str, str]]:
     yield "summary", card["summary"]
     yield "equations", " ".join(card["equations"])
     yield "supports", " ".join(f"{k} {v}" for k, v in card["supports"].items() if v)
+    if card["conserves"]:
+        yield "supports", " ".join(["conserves", *card["conserves"]])
+    yield "assumptions", " ".join(card["proofs"].values())
     for key in ("assumptions", "components", "references"):
         yield key, " ".join(card[key])
 
