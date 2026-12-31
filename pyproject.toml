@@ -44,7 +44,7 @@ optional-dependencies.docs = [
   "nbformat>=5.11.1",
 ]
 optional-dependencies.symbolic = [ "sympy" ]
-optional-dependencies.test = [ "pytest", "pytest-cov", "sympy" ]
+optional-dependencies.test = [ "pytest", "pytest-cov", "pytest-xdist", "sympy" ]
 urls.Source = "https://github.com/max-models/methodcard"
 scripts.methodcard = "methodcard.export:main"
 entry-points.pytest11.methodcard = "methodcard_pytest"

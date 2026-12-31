@@ -21,6 +21,8 @@ class Entry:
         symbolic: SymPy rules by equation key (:class:`~methodcard.Rule` or bare
             expressions), or a function returning them.
         problem: Returns the :class:`~methodcard.ConvergenceProblem` of the method.
+        checks: Functions that return the test problem of a key of ``conserves`` or
+            ``limits``.
     """
 
     obj: Any
@@ -29,6 +31,7 @@ class Entry:
         default_factory=dict
     )
     problem: Callable[[], Any] | None = None
+    checks: Mapping[str, Callable[[], Any]] = field(default_factory=dict)
 
     def rules(self) -> Mapping[str, Any]:
         """The SymPy rules, calling the function that returns them if need be."""

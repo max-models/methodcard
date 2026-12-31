@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -38,6 +39,60 @@ def _supports(card: MethodCard) -> tuple[str, ...]:
     )
 
 
+def conserves_text(value: object) -> str:
+    """How well a quantity is conserved, in words."""
+    if value is False:
+        return "not conserved"
+    return "exact" if value == "exact" else f"drift of order {value}"
+
+
+#: What the kinds of evidence mean, in words.
+EVIDENCE = {
+    "rule": "checked by a SymPy rule",
+    "measured": "measured",
+    "tested": "tested",
+    "reviewed": "proof, reviewed",
+    "not reviewed": "proof, not reviewed",
+}
+
+
+def _words(key: str) -> str:
+    return key.replace("_", " ")
+
+
+def _claims(card: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """The group, the claim and the text of what a card conserves, its limits and proofs."""
+    lines = [
+        ("Conserves", f"conserves.{key}", f"{_words(key)}: {conserves_text(value)}")
+        for key, value in card.get("conserves", {}).items()
+    ]
+    lines += [
+        ("Stable up to", f"limits.{key}", f"{_words(key)}: {value:g}")
+        for key, value in card.get("limits", {}).items()
+    ]
+    lines += [
+        ("Proved", f"proofs.{key}", f"{key}: {text}")
+        for key, text in card.get("proofs", {}).items()
+    ]
+    return lines
+
+
+def _backed(evidence: Mapping[str, str], claim: str) -> str:
+    """The evidence of a claim in brackets, or nothing."""
+    return f" ({EVIDENCE[evidence[claim]]})" if claim in evidence else ""
+
+
+def _grouped(
+    card: Mapping[str, Any], evidence: Mapping[str, str] | None = None
+) -> list[tuple[str, tuple[str, ...]]]:
+    """The lines of `_claims` by group."""
+    groups: dict[str, tuple[str, ...]] = {}
+    for group, claim, text in _claims(card):
+        line = text + _backed(evidence or {}, claim)
+        groups[group] = (*groups.get(group, ()), line)
+    return list(groups.items())
+
+
 def markdown(card: MethodCard, *, title: bool = False) -> str:
     """The card as Markdown, with each equation in a ``$$`` block.
 
@@ -60,6 +115,7 @@ def markdown(card: MethodCard, *, title: bool = False) -> str:
         lines += [f"Order of accuracy: {order_text(card.order)}.", ""]
     for label, items in (
         ("Supports", _supports(card)),
+        *_grouped(card.to_dict()),
         ("Assumptions", card.assumptions),
         ("References", card.references),
         ("Built from", tuple(f"`{name}`" for name in card.components)),
@@ -76,15 +132,32 @@ def latex(card: MethodCard) -> str:
     return f"$$\\begin{{aligned}}{rows}\\end{{aligned}}$$"
 
 
-def describe(card: MethodCard) -> str:
-    """A plain-text summary for terminals."""
+def describe(card: MethodCard, evidence: Mapping[str, str] | None = None) -> str:
+    """A plain-text summary for terminals.
+
+    Args:
+        card: The card.
+        evidence: What backs its claims (see :mod:`methodcard.evidence`), if known.
+
+    Returns:
+        The text.
+    """
+    evidence = evidence or {}
     lines = [card.name + (f": {card.summary}" if card.summary else "")]
     width = max(len(name) for name in card.equations)
-    lines += [f"  {name:<{width}}  {tex}" for name, tex in card.equations.items()]
+    lines += [
+        f"  {name:<{width}}  {tex}{_backed(evidence, f'equations.{name}')}"
+        for name, tex in card.equations.items()
+    ]
     if card.order is not None:
-        lines.append(f"  order: {order_text(card.order)}")
+        order = order_text(card.order)
+        lines.append(f"  order: {order}{_backed(evidence, 'order')}")
     for label, items in (
         ("supports", _supports(card)),
+        *(
+            (label.lower(), items)
+            for label, items in _grouped(card.to_dict(), evidence)
+        ),
         ("assumes", card.assumptions),
         ("see", card.references),
         ("built from", card.components),
@@ -121,18 +194,30 @@ def page(data: dict[str, Any]) -> str:
     for module, cards in sorted(modules.items()):
         lines += [f"## {module}", ""]
         for card in cards:
+            evidence = card["evidence"]
             title = card["name"].removeprefix(f"{module}.")
             lines += [f"### {title}", ""]
             if card["summary"]:
                 lines += [_github(card["summary"]), ""]
             for key, tex in card["equations"].items():
-                lines += [f"*{key.replace('_', ' ')}*", "", "```math", tex, "```", ""]
+                lines += [
+                    f"*{_words(key)}*{_backed(evidence, f'equations.{key}')}",
+                    *("", "```math", tex, "```", ""),
+                ]
             facts = []
             if card["order"] is not None:
-                facts.append(f"- Order of accuracy: {order_text(card['order'])}")
+                order = order_text(card["order"])
+                facts.append(
+                    f"- Order of accuracy: {order}{_backed(evidence, 'order')}"
+                )
             facts += [
                 f"- Supports {key.replace('_', ' ')}: {supports_text(value)}"
                 for key, value in card["supports"].items()
+            ]
+            facts += [
+                f"- {group}: {_github(line)}"
+                for group, items in _grouped(card, evidence)
+                for line in items
             ]
             facts += [f"- Assumes: {_github(item)}" for item in card["assumptions"]]
             facts += [f"- Built from `{item}`" for item in card["components"]]

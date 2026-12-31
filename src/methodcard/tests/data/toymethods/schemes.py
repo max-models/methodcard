@@ -4,7 +4,14 @@ import math
 
 import sympy
 
-from methodcard import ConvergenceProblem, NumericalMethod, Rule, method
+from methodcard import (
+    ConservationProblem,
+    ConvergenceProblem,
+    NumericalMethod,
+    Rule,
+    StabilityProblem,
+    method,
+)
 
 x, v, dt = sympy.symbols("x v dt")
 
@@ -62,6 +69,31 @@ def _oscillator_error(dt: float) -> dict[str, float]:
     return {"x": abs(xs - math.cos(1.0)), "v": abs(vs + math.sin(1.0))}
 
 
+def _oscillate(dt: float, steps: int) -> tuple[float, float]:
+    """The leapfrog on a harmonic oscillator of frequency 1, from x = 1 at rest."""
+    x, v = 1.0, 0.0
+    for _ in range(steps):
+        v -= 0.5 * dt * x
+        x += dt * v
+        v -= 0.5 * dt * x
+    return x, v
+
+
+def _energy_problem() -> ConservationProblem:
+    """The energy after t = 1."""
+
+    def drift(dt: float) -> float:
+        x, v = _oscillate(dt, round(1.0 / dt))
+        return x**2 + v**2 - 1.0
+
+    return ConservationProblem(drift, steps=(0.1, 0.05, 0.025))
+
+
+def _stability_problem() -> StabilityProblem:
+    """The amplitude after 200 steps."""
+    return StabilityProblem(lambda dt: abs(_oscillate(dt, 200)[0]))
+
+
 class Particle:
     """A particle with a kinetic energy."""
 
@@ -86,6 +118,10 @@ class Leapfrog(Scheme):
     order = {"x": 2, "v": 2}
     components = (Kick, Drift)
     supports = {"dimensions": ("1D", "2D"), "magnetic_field": False, "stages": 3}
+    conserves = {"energy": 2}
+    limits = {"frequency": 2.0}
+    proofs = {"PU-04": r"stable if and only if $\omega\Delta t < 2$"}
+    checks = {"energy": _energy_problem, "frequency": _stability_problem}
     lean_theorems = ("Propagators.leapfrog_symplectic",)
 
     @classmethod

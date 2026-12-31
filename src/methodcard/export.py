@@ -12,6 +12,7 @@ from typing import Any
 import scope_profiler as sp
 
 from methodcard._profiling import PROFILE_TAGS
+from methodcard.evidence import card_fingerprint, code_fingerprint, read, state
 
 #: The version of the JSON layout; the theme checks it.
 SCHEMA = 1
@@ -41,6 +42,8 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
 
     Returns:
         ``{"schema", "package", "cards"}``; each card is ``MethodCard.to_dict()`` with
+        ``evidence`` (what backs its claims, see :mod:`methodcard.evidence`), ``changed``
+        (its code changed since then and the card did not),
         ``kind`` (``"class"``, ``"function"`` or ``"attribute"`` for a property), ``module``, ``filepath`` (relative to
         the search path) and ``lineno``.
     """
@@ -58,13 +61,23 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
     if not isinstance(filepath, Path):
         raise ValueError(f"{package} is a namespace package; give its directory")
     base = filepath.parent.parent if root.is_package else filepath.parent
+    directory = base / package
+    records = read(directory)
     cards = []
     for obj in _objects(root):
         data = obj.extra.get(NAMESPACE)
         if data:
+            card = data["card"]
+            backed, changed = state(
+                records.get(card["name"]),
+                code_fingerprint(directory, card["name"]),
+                card_fingerprint(card),
+            )
             cards.append(
                 {
-                    **data["card"],
+                    **card,
+                    "evidence": backed,
+                    "changed": changed,
                     "kind": data["kind"],
                     "module": obj.module.path,
                     "filepath": Path(obj.filepath).relative_to(base).as_posix(),  # type: ignore[arg-type]
@@ -114,15 +127,30 @@ def _command_show(args: argparse.Namespace) -> int:
 
     found = named(collect(args.root), args.name)
     for card in found:
-        print(describe(MethodCard.from_dict(card)))
+        print(describe(MethodCard.from_dict(card), card["evidence"]))
         print(f"  in: {card['filepath']}:{card['lineno']}")
     if not found:
         print(f"no method {args.name!r} below {args.root}", file=sys.stderr)
     return 0 if found else 1
 
 
+def _command_changed(args: argparse.Namespace) -> int:
+    """List the methods whose code changed and whose card did not; 1 if there are any."""
+    cards = export(args.package, args.search or ["src"])["cards"]
+    found = [card for card in cards if card["changed"]]
+    for card in found:
+        print(f"{card['name']}  {card['filepath']}:{card['lineno']}")
+    if found:
+        print(
+            "the code of these methods changed since their cards were checked: read the"
+            " cards, then run pytest --methodcard-update",
+            file=sys.stderr,
+        )
+    return 1 if found else 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    """The ``methodcard`` command: ``export``, ``search`` and ``show``."""
+    """The ``methodcard`` command: ``export``, ``changed``, ``search`` and ``show``."""
     parser = argparse.ArgumentParser(prog="methodcard", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     cmd = commands.add_parser("export", help="write the cards of a package")
@@ -136,6 +164,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     cmd.add_argument("-o", "--output", help="the file (default: standard output)")
     cmd.set_defaults(run=_command_export)
+    cmd = commands.add_parser(
+        "changed", help="list the methods whose code changed and whose card did not"
+    )
+    cmd.add_argument("package")
+    cmd.add_argument("--search", action="append", help="search path (default: src)")
+    cmd.set_defaults(run=_command_changed)
     root = argparse.ArgumentParser(add_help=False)
     root.add_argument(
         "--root", default=".", help="the folder of checkouts, or one (default: .)"

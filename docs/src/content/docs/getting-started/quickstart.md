@@ -58,6 +58,15 @@ A `ConvergenceProblem` whose `error` returns the error at every point takes
 The tests of the orders of convergence carry the `convergence` marker, which methodcard registers
 with pytest: `pytest -m "not convergence"` leaves them out.
 
+Then record what the tests showed, and commit the file it writes, `src/mypackage/methodcards.json`:
+
+```bash
+uv run pytest tests/test_method_cards.py --methodcard-update
+```
+
+The cards then say what backs each claim. When the code of a method changes later and its card does
+not, the tests warn.
+
 ## Document it
 
 In `docs/astro.config.mjs` of a site on the shared

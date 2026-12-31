@@ -10,11 +10,12 @@ docstring and stores the card in ``obj.extra["methodcard"]``. Use it as
 from __future__ import annotations
 
 import ast
-from typing import Any, TypeGuard
+from typing import Any
 
 from griffe import Attribute, Class, Docstring, Extension, Function, Object, logger
 
 from methodcard.card import FIELDS, MethodCard
+from methodcard.evidence import RUNTIME_FIELDS, is_method_decorator
 from methodcard.render import markdown
 
 #: Where the cards are stored in ``obj.extra``.
@@ -22,16 +23,7 @@ NAMESPACE = "methodcard"
 
 #: Class attributes that only declare the card: left out of the API reference, where the
 #: "Numerics" section shows them.
-CARD_ATTRIBUTES = (*FIELDS, "symbolic")
-
-
-def _is_method_decorator(node: ast.expr) -> TypeGuard[ast.Call]:
-    """Whether a decorator is a call of ``method`` (or ``methodcard.method``)."""
-    if not isinstance(node, ast.Call):
-        return False
-    func = node.func
-    name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
-    return name == "method"
+CARD_ATTRIBUTES = (*FIELDS, *RUNTIME_FIELDS)
 
 
 def _literal(owner: str, field: str, node: ast.expr, resolve: Any) -> Any:
@@ -142,7 +134,7 @@ class MethodcardExtension(Extension):
     ) -> None:
         """A function decorated with ``@method(...)``."""
         for decorator in getattr(node, "decorator_list", ()):
-            if _is_method_decorator(decorator):
+            if is_method_decorator(decorator):
                 self._found.append((func, _fields_from_call(func, decorator)))
                 return
 
@@ -152,7 +144,7 @@ class MethodcardExtension(Extension):
         """A property decorated with ``@method(...)`` (griffe makes it an attribute)."""
         if isinstance(node, ast.FunctionDef):
             for decorator in node.decorator_list:
-                if _is_method_decorator(decorator):
+                if is_method_decorator(decorator):
                     self._found.append((attr, _fields_from_call(attr, decorator)))
                     return
 
@@ -163,7 +155,7 @@ class MethodcardExtension(Extension):
         if not isinstance(node, ast.ClassDef):
             return
         for decorator in node.decorator_list:
-            if _is_method_decorator(decorator):
+            if is_method_decorator(decorator):
                 self._found.append((cls, _fields_from_call(cls, decorator)))
                 return
         if (
