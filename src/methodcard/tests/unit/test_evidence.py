@@ -251,12 +251,25 @@ def test_the_suite_refuses_claims_that_nothing_tests(pytester, monkeypatch):
 def test_the_catalogue(tmp_path, monkeypatch):
     root = _proofs(tmp_path / "proofs", reviewed="Reviewed 2026-12-31.")
     assert list(catalogue(root)) == ["PU-04"]
-    assert catalogue(root)["PU-04"].reviewed
+    assert catalogue(root)["PU-04"].kind == "reviewed"
     assert run_check(catalogue(root)["PU-04"].folder) == ""
     monkeypatch.delenv("METHODCARD_PROOFS", raising=False)
     assert find_catalogue() is None and find_catalogue(root / "no") is None
     monkeypatch.setenv("METHODCARD_PROOFS", str(root))
     assert find_catalogue() == root
+
+
+@pytest.mark.parametrize(
+    ("label", "kind"),
+    [("full", "lean"), ("part", "lean in part"), ("not yet", "not reviewed")],
+)
+def test_a_proof_in_lean(tmp_path, label, kind):
+    root = _proofs(tmp_path / "proofs")
+    (root / "lean").mkdir()
+    (root / "lean" / "coverage.csv").write_text(
+        f'id,label,module,not_covered\nSH-01,full,A,\nPU-04,{label},B,"a, b"\n'
+    )
+    assert catalogue(root)["PU-04"].kind == kind
 
 
 def test_conservation_claims():

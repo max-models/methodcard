@@ -12,7 +12,8 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `methodcard.evidence` show it.
 - `conserves` and `limits`: conserved quantities and stability limits, tested with a
   `ConservationProblem` or `StabilityProblem` from `checks`.
-- `proofs`: the written proofs of a method by ID, looked up in a catalogue (`METHODCARD_PROOFS`).
+- `proofs`: the written proofs of a method by ID, looked up in a catalogue (`METHODCARD_PROOFS`), with
+  those that Lean checks named as such.
 - `methodcard changed <package>` and a warning of `method_suite` name the methods whose code changed
   while their card did not.
 - `methodcard search <words>` and `methodcard show <name>` find methods in the cards of every checkout

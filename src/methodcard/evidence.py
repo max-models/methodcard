@@ -6,7 +6,7 @@ holds a fingerprint of the code, one of the card, and the claims whose test pass
 - ``equations.<key>``: ``"rule"``, the implementation matches the SymPy rule;
 - ``order``: ``"measured"``;
 - ``conserves.<key>`` and ``limits.<key>``: ``"tested"``;
-- ``proofs.<ID>``: ``"reviewed"`` or ``"not reviewed"``, the proof is in the catalogue and its
+- ``proofs.<ID>``: ``"lean"``, ``"lean in part"``, ``"reviewed"`` or ``"not reviewed"``, the proof is in the catalogue and its
   numerical check passes.
 
 A claim that is not listed is text only. When the code or the card differs from the
