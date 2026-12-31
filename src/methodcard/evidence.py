@@ -25,7 +25,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, TypeGuard
 
-from methodcard.card import FIELDS
+from methodcard.card import FIELDS, MethodCard
 
 #: The file in the package folder.
 FILE = "methodcards.json"
@@ -236,6 +236,14 @@ def evidence(name: str) -> dict[str, str]:
         return {}
     code = code_fingerprint(directory, name)
     return state(record, code, card_fingerprint(card.to_dict()))[0]
+
+
+def recorded(card: MethodCard) -> dict[str, str]:
+    """The evidence of a card, empty for one whose method is not registered."""
+    try:
+        return evidence(card.name)
+    except LookupError:
+        return {}
 
 
 def update(directory: Path, results: Iterable[tuple[str, str, str, bool]]) -> None:

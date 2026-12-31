@@ -60,8 +60,16 @@ def _words(key: str) -> str:
     return key.replace("_", " ")
 
 
-def _claims(card: Mapping[str, Any]) -> list[tuple[str, str, str]]:
-    """The group, the claim and the text of what a card conserves, its limits and proofs."""
+def claims(card: Mapping[str, Any]) -> list[tuple[str, str, str]]:
+    """What a card conserves, its stability limits and proofs.
+
+    Args:
+        card: The card, as ``MethodCard.to_dict()`` gives it.
+
+    Returns:
+        For each the group (``"Conserves"``), the claim as the evidence names it
+        (``"conserves.energy"``) and the text (``"energy: exact"``).
+    """
     lines = [
         ("Conserves", f"conserves.{key}", f"{_words(key)}: {conserves_text(value)}")
         for key, value in card.get("conserves", {}).items()
@@ -85,37 +93,46 @@ def _backed(evidence: Mapping[str, str], claim: str) -> str:
 def _grouped(
     card: Mapping[str, Any], evidence: Mapping[str, str] | None = None
 ) -> list[tuple[str, tuple[str, ...]]]:
-    """The lines of `_claims` by group."""
+    """The lines of `claims` by group, with their evidence."""
     groups: dict[str, tuple[str, ...]] = {}
-    for group, claim, text in _claims(card):
+    for group, claim, text in claims(card):
         line = text + _backed(evidence or {}, claim)
         groups[group] = (*groups.get(group, ()), line)
     return list(groups.items())
 
 
-def markdown(card: MethodCard, *, title: bool = False) -> str:
+def markdown(
+    card: MethodCard,
+    *,
+    title: bool = False,
+    evidence: Mapping[str, str] | None = None,
+) -> str:
     """The card as Markdown, with each equation in a ``$$`` block.
 
     Args:
         card: The card.
         title: Start with the method's name and summary (for Jupyter), rather than
             the section heading of a docstring.
+        evidence: What backs its claims (see :mod:`methodcard.evidence`), if known.
 
     Returns:
         The Markdown text.
     """
+    evidence = evidence or {}
     if title:
         short = card.name.rsplit(".", 1)[-1]
         lines = [f"**{short}**" + (f": {card.summary}" if card.summary else ""), ""]
     else:
         lines = [f"**{SECTION}**", ""]
     for name, tex in card.equations.items():
-        lines += [f"*{name.replace('_', ' ')}*", "", "$$", tex, "$$", ""]
+        backed = _backed(evidence, f"equations.{name}")
+        lines += [f"*{_words(name)}*{backed}", "", "$$", tex, "$$", ""]
     if card.order is not None:
-        lines += [f"Order of accuracy: {order_text(card.order)}.", ""]
+        order = f"{order_text(card.order)}{_backed(evidence, 'order')}"
+        lines += [f"Order of accuracy: {order}.", ""]
     for label, items in (
         ("Supports", _supports(card)),
-        *_grouped(card.to_dict()),
+        *_grouped(card.to_dict(), evidence),
         ("Assumptions", card.assumptions),
         ("References", card.references),
         ("Built from", tuple(f"`{name}`" for name in card.components)),

@@ -1,18 +1,19 @@
 """The evidence behind a card, the changes of its code, and the checks of its claims."""
 
 import json
+import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from methodcard import ConservationProblem, StabilityProblem, evidence, load
+from methodcard import ConservationProblem, StabilityProblem, card, evidence, load
 from methodcard.card import MethodCard
 from methodcard.checks import check_conserved, check_limit
 from methodcard.evidence import FILE, code_fingerprint, state, update
 from methodcard.export import export, main
 from methodcard.proofs import catalogue, find_catalogue, run_check
-from methodcard.render import describe, page
+from methodcard.render import describe, markdown, page
 from methodcard.search import search
 
 DATA = Path(__file__).parents[1] / "data"
@@ -340,6 +341,13 @@ def test_the_claims_are_shown_with_their_evidence():
         "PU-04: stable (proof, not reviewed)",
     ):
         assert part in text
+    text = markdown(card, evidence=backed)
+    for part in (
+        "*x* (checked by a SymPy rule)\n\n$$\ny\n$$",
+        "Order of accuracy: 2 (measured).",
+        "Conserves:\n\n- speed: exact (tested)\n- energy: drift of order 2\n",
+    ):
+        assert part in text
     shown = page(
         {
             "package": "a",
@@ -356,4 +364,6 @@ def test_the_records_of_an_imported_package(package, monkeypatch):
     update(package, [(NAME, "equations.twice", "rule", True)])
     load("evident")
     assert evidence(NAME) == {"equations.twice": "rule"}
+    shown = card(sys.modules["evident.methods"].twice)._repr_markdown_()
+    assert "*twice* (checked by a SymPy rule)" in shown
     assert evidence("evident.methods.Scheme") == {}
