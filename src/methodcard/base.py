@@ -175,9 +175,11 @@ class NumericalMethod:
     @classmethod
     def describe(cls) -> str:
         """A plain-text summary of the method's math."""
+        from methodcard.evidence import recorded
         from methodcard.render import describe
 
-        return describe(cls.card())
+        card = cls.card()
+        return describe(card, recorded(card))
 
     @classmethod
     def card(cls) -> MethodCard:
@@ -188,9 +190,7 @@ class NumericalMethod:
         raise LookupError(f"{cls.__qualname__} is abstract and has no card")
 
     def _repr_markdown_(self) -> str:
-        from methodcard.render import markdown
-
-        return markdown(self.card(), title=True)
+        return self.card()._repr_markdown_()
 
     def _repr_latex_(self) -> str:
         from methodcard.render import latex

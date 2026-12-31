@@ -239,9 +239,10 @@ class MethodCard:
         return data
 
     def _repr_markdown_(self) -> str:
+        from methodcard.evidence import recorded
         from methodcard.render import markdown
 
-        return markdown(self, title=True)
+        return markdown(self, title=True, evidence=recorded(self))
 
     def _repr_latex_(self) -> str:
         from methodcard.render import latex
