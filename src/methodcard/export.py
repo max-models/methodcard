@@ -12,7 +12,6 @@ from typing import Any
 import scope_profiler as sp
 
 from methodcard._profiling import PROFILE_TAGS
-from methodcard.evidence import card_fingerprint, code_fingerprint, read, state
 
 #: The version of the JSON layout; the theme checks it.
 SCHEMA = 1
@@ -61,23 +60,15 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
     if not isinstance(filepath, Path):
         raise ValueError(f"{package} is a namespace package; give its directory")
     base = filepath.parent.parent if root.is_package else filepath.parent
-    directory = base / package
-    records = read(directory)
     cards = []
     for obj in _objects(root):
         data = obj.extra.get(NAMESPACE)
         if data:
-            card = data["card"]
-            backed, changed = state(
-                records.get(card["name"]),
-                code_fingerprint(directory, card["name"]),
-                card_fingerprint(card),
-            )
             cards.append(
                 {
-                    **card,
-                    "evidence": backed,
-                    "changed": changed,
+                    **data["card"],
+                    "evidence": data["evidence"],
+                    "changed": data["changed"],
                     "kind": data["kind"],
                     "module": obj.module.path,
                     "filepath": Path(obj.filepath).relative_to(base).as_posix(),  # type: ignore[arg-type]

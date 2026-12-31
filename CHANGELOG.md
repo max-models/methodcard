@@ -8,7 +8,7 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - `pytest --methodcard-update` records what backs each claim of a card (a SymPy rule, a measured
-  order, a test, a proof) in `methodcards.json`; the card (also in Jupyter), the docs, the export and
+  order, a test, a proof) in `methodcards.json`; the card (also in Jupyter), the catalogue and the API pages of the docs, the export and
   `methodcard.evidence` show it.
 - `conserves` and `limits`: conserved quantities and stability limits, tested with a
   `ConservationProblem` or `StabilityProblem` from `checks`.
