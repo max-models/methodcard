@@ -159,7 +159,7 @@ fingerprint of its code, one of the card, and the claims whose test passed:
 | `equations.<key>` | `rule`: the implementation matches the SymPy rule |
 | `order` | `measured` |
 | `conserves.<key>`, `limits.<key>` | `tested` |
-| `proofs.<ID>` | `reviewed` or `not reviewed`, as the proof itself says |
+| `proofs.<ID>` | `lean` or `lean in part` when Lean checks it, else `reviewed` or `not reviewed`, as the proof itself says |
 
 An equation without evidence is text only. The card, the docs and `methodcard.evidence(name)` show
 it. When the code or the card changes, its evidence is dropped until the tests are recorded again.
@@ -172,7 +172,9 @@ of their own do not count as changes.
 The catalogue of proofs is a folder with one folder per area, whose `README.md` ticks the written
 proofs (`- [x] **[PU-04 · Title](folder/)**`). Each proof has a `README.md`, with
 `Reviewed YYYY-MM-DD` once somebody has read it critically, and may have a `check.py` that fails
-when the statement does not hold in numbers. Name the catalogue in `METHODCARD_PROOFS` or in
+when the statement does not hold in numbers. `lean/coverage.csv` of the catalogue lists the proofs
+in Lean: its `id` and its `label`, `full` when Lean checks every clause and `part` when it checks
+some. Lean does not run in the tests of a card; the catalogue's own checks keep the table true. Name the catalogue in `METHODCARD_PROOFS` or in
 `method_suite("mypackage", proofs=...)`.
 
 ## Lean, later

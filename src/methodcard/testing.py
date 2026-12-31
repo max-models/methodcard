@@ -253,7 +253,7 @@ def method_suite(
             if root is None:
                 pytest.skip("no catalogue of proofs: set METHODCARD_PROOFS")
             proof = catalogue(root).get(key)
-            kind = "reviewed" if proof and proof.reviewed else "not reviewed"
+            kind = proof.kind if proof else ""
             record_property("methodcard", (directory, name, f"proofs.{key}", kind))
             assert proof is not None, f"{name}: no proof {key} is written in {root}"
             failed = run_check(proof.folder)
