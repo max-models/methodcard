@@ -33,12 +33,14 @@ class Drift(Propagator, NumericalMethod):
   `describe()` prints it.
 - **Docs**: a griffe extension adds a “Numerics” section to each
   method’s API page, and `methodcard export` gives the catalogue of the
-  shared
-  [starlight-theme](https://github.com/max-models/starlight-theme)
+  shared [maxpages](https://github.com/max-models/maxpages)
   (`defineDocs({ methodcard: true })`), both without importing the code.
 - **Tests**: `TestMethodCards = method_suite("mypackage")` checks every
   card: SymPy rules against the implementation, observed against
-  declared orders, and the docs against the runtime.
+  declared orders, conserved quantities, stability limits, and the docs
+  against the runtime. `pytest --methodcard-update` records what backs
+  each claim, and a method whose code changes without its card gives a
+  warning.
 
 Documentation: <https://max-models.github.io/methodcard/>
 
@@ -61,7 +63,7 @@ checking [pyright](https://microsoft.github.io/pyright/), run by
 [pre-commit](https://pre-commit.com/) and in CI:
 
 ``` bash
-make lint     # ruff check, ruff format --check, pyright
+make lint     # the pre-commit hooks on every file, and pyright
 make test     # pytest with coverage
 ```
 

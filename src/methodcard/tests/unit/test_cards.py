@@ -71,6 +71,21 @@ def test_describe():
     assert "assumes: velocity constant" in describe(card(drift))
 
 
+def test_supports():
+    leapfrog = card(Leapfrog)
+    assert leapfrog.supports["dimensions"] == ("1D", "2D")
+    assert leapfrog.to_dict()["supports"]["dimensions"] == ["1D", "2D"]
+    text = leapfrog._repr_markdown_()
+    assert (
+        "Supports:\n\n- dimensions: 1D, 2D\n- magnetic field: no\n- stages: 3" in text
+    )
+    assert "supports: dimensions: 1D, 2D; magnetic field: no" in describe(leapfrog)
+    assert card(drift).supports == {} and card(drift).to_dict()["supports"] == {}
+    assert "Supports" not in card(drift)._repr_markdown_()
+    empty = MethodCard.build("pkg.f", equations={"update": "x"}, supports={"axes": ()})
+    assert "axes: none" in describe(empty)
+
+
 def test_dict_round_trip():
     data = card(Leapfrog).to_dict()
     assert data["components"] == ["toymethods.schemes.Kick", "toymethods.schemes.Drift"]
@@ -93,6 +108,15 @@ def test_dict_round_trip():
             "tuple of strings",
         ),
         ({"equations": {"update": "x"}, "references": ("",)}, "non-empty strings"),
+        ({"equations": {"update": "x"}, "supports": ("1D",)}, "must be a dict"),
+        ({"equations": {"update": "x"}, "supports": {"MPI": True}}, "snake_case"),
+        *(
+            (
+                {"equations": {"update": "x"}, "supports": {"ranks": value}},
+                r"pkg.thing: supports\['ranks'\] must be a bool",
+            )
+            for value in (None, 0.5, "", {"many": True}, ("1D", 0.5), (("1D",),))
+        ),
     ],
 )
 def test_validation(fields, message):
@@ -163,4 +187,4 @@ def test_lazy_rules():
         """Rules that need SymPy."""
 
     name = f"{__name__}.test_lazy_rules.<locals>.needs_sympy"
-    assert _rule_keys(entries()[name]) == []
+    assert _rule_keys(entries()[name]) == [None]  # kept: test_symbolic reports it

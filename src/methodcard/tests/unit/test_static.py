@@ -57,6 +57,12 @@ def test_export_and_cli(tmp_path, capsys):
         "Particle.energy",
         "drift",
     ]
+    assert data["cards"][0]["supports"] == {}
+    assert data["cards"][2]["supports"] == {
+        "dimensions": ["1D", "2D"],
+        "magnetic_field": False,
+        "stages": 3,
+    }
     assert data["cards"][0]["filepath"] == "toymethods/schemes.py"
     out = tmp_path / "cards.json"
     assert main(["export", "toymethods", "--search", str(DATA), "-o", str(out)]) == 0
@@ -186,7 +192,7 @@ def test_suite_reports_problems(suite_project):
         '''
     )
     result = project.runpytest_subprocess("-q", "-p", "no:cacheprovider")
-    result.assert_outcomes(passed=9, failed=5)
+    result.assert_outcomes(passed=10, failed=5)
     result.stdout.fnmatch_lines(
         [
             "*needs a docstring*",

@@ -49,17 +49,28 @@ from methodcard.testing import method_suite
 TestMethodCards = method_suite("mypackage")
 ```
 
-and the `convergence` marker in `pyproject.toml`:
+A rule may be a vector, a SymPy `Matrix` or a tuple of expressions, for an implementation that
+returns an array of that shape.
 
-```toml
-[tool.pytest]
-ini_options.markers = ["convergence: an order-of-accuracy test of a method card"]
+A `ConvergenceProblem` whose `error` returns the error at every point takes
+`norm=`, for example `lambda e: np.sqrt(np.mean(e**2))`.
+
+The tests of the orders of convergence carry the `convergence` marker, which methodcard registers
+with pytest: `pytest -m "not convergence"` leaves them out.
+
+Then record what the tests showed, and commit the file it writes, `src/mypackage/methodcards.json`:
+
+```bash
+uv run pytest tests/test_method_cards.py --methodcard-update
 ```
+
+The cards then say what backs each claim. When the code of a method changes later and its card does
+not, the tests warn.
 
 ## Document it
 
 In `docs/astro.config.mjs` of a site on the shared
-[starlight-theme](https://github.com/max-models/starlight-theme):
+[maxpages](https://github.com/max-models/maxpages):
 
 ```js
 export default defineDocs({ /* ... */ methodcard: true });

@@ -41,6 +41,8 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
 
     Returns:
         ``{"schema", "package", "cards"}``; each card is ``MethodCard.to_dict()`` with
+        ``evidence`` (what backs its claims, see :mod:`methodcard.evidence`), ``changed``
+        (its code changed since then and the card did not),
         ``kind`` (``"class"``, ``"function"`` or ``"attribute"`` for a property), ``module``, ``filepath`` (relative to
         the search path) and ``lineno``.
     """
@@ -65,6 +67,8 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
             cards.append(
                 {
                     **data["card"],
+                    "evidence": data["evidence"],
+                    "changed": data["changed"],
                     "kind": data["kind"],
                     "module": obj.module.path,
                     "filepath": Path(obj.filepath).relative_to(base).as_posix(),  # type: ignore[arg-type]
@@ -75,18 +79,104 @@ def export(package: str, search: Sequence[str | Path] = ("src",)) -> dict[str, A
     return {"schema": SCHEMA, "package": package, "cards": cards}
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """The ``methodcard`` command: ``methodcard export <package> [--search src] [-o file]``."""
-    parser = argparse.ArgumentParser(prog="methodcard", description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    cmd = commands.add_parser("export", help="write the cards of a package as JSON")
-    cmd.add_argument("package")
-    cmd.add_argument("--search", action="append", help="search path (default: src)")
-    cmd.add_argument("-o", "--output", help="the JSON file (default: standard output)")
-    args = parser.parse_args(argv)
-    text = json.dumps(export(args.package, args.search or ["src"]), indent=2) + "\n"
+def _command_export(args: argparse.Namespace) -> int:
+    """Write the cards of one package."""
+    data = export(args.package, args.search or ["src"])
+    if args.format == "markdown":
+        from methodcard.render import page
+
+        text = page(data)
+    else:
+        text = json.dumps(data, indent=2) + "\n"
     if args.output:
-        Path(args.output).write_text(text)
+        Path(args.output).write_text(text, encoding="utf-8")
     else:
         sys.stdout.write(text)
     return 0
+
+
+def _command_search(args: argparse.Namespace) -> int:
+    """List the methods that match some words; 1 when there are none, as grep."""
+    from methodcard.search import collect, search
+
+    query = " ".join(args.words)
+    found = search(collect(args.root), query)
+    for card in found[: args.number]:
+        print(f"{card['name']}\n    {card['summary']}")
+    if len(found) > args.number:
+        print(f"({len(found) - args.number} more: -n {len(found)})")
+    if not found:
+        print(f"no method matches {query!r} below {args.root}", file=sys.stderr)
+    return 0 if found else 1
+
+
+def _command_show(args: argparse.Namespace) -> int:
+    """Print the cards with a name; 1 when there are none."""
+    from methodcard.card import MethodCard
+    from methodcard.render import describe
+    from methodcard.search import collect, named
+
+    found = named(collect(args.root), args.name)
+    for card in found:
+        print(describe(MethodCard.from_dict(card), card["evidence"]))
+        print(f"  in: {card['filepath']}:{card['lineno']}")
+    if not found:
+        print(f"no method {args.name!r} below {args.root}", file=sys.stderr)
+    return 0 if found else 1
+
+
+def _command_changed(args: argparse.Namespace) -> int:
+    """List the methods whose code changed and whose card did not; 1 if there are any."""
+    cards = export(args.package, args.search or ["src"])["cards"]
+    found = [card for card in cards if card["changed"]]
+    for card in found:
+        print(f"{card['name']}  {card['filepath']}:{card['lineno']}")
+    if found:
+        print(
+            "the code of these methods changed since their cards were checked: read the"
+            " cards, then run pytest --methodcard-update",
+            file=sys.stderr,
+        )
+    return 1 if found else 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """The ``methodcard`` command: ``export``, ``changed``, ``search`` and ``show``."""
+    parser = argparse.ArgumentParser(prog="methodcard", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    cmd = commands.add_parser("export", help="write the cards of a package")
+    cmd.add_argument("package")
+    cmd.add_argument("--search", action="append", help="search path (default: src)")
+    cmd.add_argument(
+        "--format",
+        choices=("json", "markdown"),
+        default="json",
+        help="json for the docs, markdown for one page GitHub can show",
+    )
+    cmd.add_argument("-o", "--output", help="the file (default: standard output)")
+    cmd.set_defaults(run=_command_export)
+    cmd = commands.add_parser(
+        "changed", help="list the methods whose code changed and whose card did not"
+    )
+    cmd.add_argument("package")
+    cmd.add_argument("--search", action="append", help="search path (default: src)")
+    cmd.set_defaults(run=_command_changed)
+    root = argparse.ArgumentParser(add_help=False)
+    root.add_argument(
+        "--root", default=".", help="the folder of checkouts, or one (default: .)"
+    )
+    cmd = commands.add_parser(
+        "search", parents=[root], help="find methods by words in their cards"
+    )
+    cmd.add_argument("words", nargs="+")
+    cmd.add_argument("-n", "--number", type=int, default=10, help="at most this many")
+    cmd.set_defaults(run=_command_search)
+    cmd = commands.add_parser("show", parents=[root], help="print the card of a method")
+    cmd.add_argument("name", help="its qualified name, or the end of it")
+    cmd.set_defaults(run=_command_show)
+    args = parser.parse_args(argv)
+    return args.run(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

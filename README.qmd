@@ -34,10 +34,12 @@ class Drift(Propagator, NumericalMethod):
 - **Jupyter and terminal**: a method renders its card in a notebook; `describe()` prints it.
 - **Docs**: a griffe extension adds a "Numerics" section to each method's API page, and
   `methodcard export` gives the catalogue of the shared
-  [starlight-theme](https://github.com/max-models/starlight-theme) (`defineDocs({ methodcard: true })`),
+  [maxpages](https://github.com/max-models/maxpages) (`defineDocs({ methodcard: true })`),
   both without importing the code.
 - **Tests**: `TestMethodCards = method_suite("mypackage")` checks every card: SymPy rules
-  against the implementation, observed against declared orders, and the docs against the runtime.
+  against the implementation, observed against declared orders, conserved quantities, stability
+  limits, and the docs against the runtime. `pytest --methodcard-update` records what backs each
+  claim, and a method whose code changes without its card gives a warning.
 
 Documentation: <https://max-models.github.io/methodcard/>
 
@@ -60,7 +62,7 @@ Formatting and linting use [ruff](https://docs.astral.sh/ruff/), type checking
 and in CI:
 
 ```bash
-make lint     # ruff check, ruff format --check, pyright
+make lint     # the pre-commit hooks on every file, and pyright
 make test     # pytest with coverage
 ```
 

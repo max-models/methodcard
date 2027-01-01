@@ -41,13 +41,19 @@ def method(
     references: Sequence[str] = (),
     lean_theorems: Sequence[str] = (),
     components: Sequence[Any] = (),
+    supports: Mapping[str, Any] | None = None,
+    conserves: Mapping[str, Any] | None = None,
+    limits: Mapping[str, float] | None = None,
+    proofs: Mapping[str, str] | None = None,
     symbolic: Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None = None,
+    checks: Mapping[str, Callable[[], Any]] | None = None,
     problem: Callable[[], Any] | None = None,
 ) -> Callable[[T], T]:
     r"""Attach a card to a function or class and register it.
 
     The metadata must be written as literals in the call, so that the docs can read it
-    without importing the code. ``symbolic`` and ``problem`` are only used by the tests.
+    without importing the code. ``symbolic``, ``checks`` and ``problem`` are only used by
+    the tests.
 
     Args:
         equations: Named LaTeX equations, e.g. ``{"update": r"x^{n+1} = x^n + v^n \Delta t"}``.
@@ -56,8 +62,17 @@ def method(
         references: Papers or textbook sections.
         lean_theorems: Qualified names of Lean theorems about the scheme.
         components: The methods a composite scheme is built from (objects or names).
+        supports: What the method takes, e.g. ``{"dimensions": ("1D", "2D"), "ranks": False}``;
+            the package chooses the keys and tests the claims.
+        conserves: Conserved quantities, e.g. ``{"speed": "exact", "energy": 2,
+            "momentum": False}``: exact to round-off, a drift of that order, or none.
+        limits: The largest stable value by criterion, e.g. ``{"plasma_frequency": 2.0}``.
+        proofs: What is proved, by the ID of the proof, e.g. ``{"PU-04": "..."}``.
         symbolic: SymPy rules by equation key, checked against the implementation; or
             a function returning them, so that the package imports SymPy only in tests.
+        checks: By key of ``conserves`` or ``limits``, a function that returns the
+            :class:`~methodcard.ConservationProblem` or
+            :class:`~methodcard.StabilityProblem` that tests it.
         problem: Returns a :class:`~methodcard.ConvergenceProblem`, checked against ``order``.
 
     Returns:
@@ -74,9 +89,13 @@ def method(
             references=references,
             lean_theorems=lean_theorems,
             components=_components(components, name),
+            supports=supports,
+            conserves=conserves,
+            limits=limits,
+            proofs=proofs,
             summary=summary(obj),
         )
-        register(Entry(obj, card, _symbolic(symbolic, name), problem))
+        register(Entry(obj, card, _symbolic(symbolic, name), problem, checks or {}))
         return obj
 
     return decorate
@@ -106,6 +125,11 @@ class NumericalMethod:
     references: ClassVar[Sequence[str]] = ()
     lean_theorems: ClassVar[Sequence[str]] = ()
     components: ClassVar[Sequence[Any]] = ()
+    supports: ClassVar[Mapping[str, Any]] = {}
+    conserves: ClassVar[Mapping[str, Any]] = {}
+    limits: ClassVar[Mapping[str, float]] = {}
+    proofs: ClassVar[Mapping[str, str]] = {}
+    checks: ClassVar[Mapping[str, Callable[[], Any]]] = {}
     symbolic: ClassVar[Mapping[str, Any] | Callable[[], Mapping[str, Any]] | None] = (
         None
     )
@@ -130,20 +154,32 @@ class NumericalMethod:
             references=cls.references,
             lean_theorems=cls.lean_theorems,
             components=_components(cls.components, name),
+            supports=cls.supports,
+            conserves=cls.conserves,
+            limits=cls.limits,
+            proofs=cls.proofs,
             summary=summary(cls),
         )
         cls._methodcard = card
         problem = getattr(cls, "convergence_problem", None)
         register(
-            Entry(cls, card, _symbolic(getattr(cls, "symbolic", None), name), problem)
+            Entry(
+                cls,
+                card,
+                _symbolic(getattr(cls, "symbolic", None), name),
+                problem,
+                cls.checks,
+            )
         )
 
     @classmethod
     def describe(cls) -> str:
         """A plain-text summary of the method's math."""
+        from methodcard.evidence import recorded
         from methodcard.render import describe
 
-        return describe(cls.card())
+        card = cls.card()
+        return describe(card, recorded(card))
 
     @classmethod
     def card(cls) -> MethodCard:
@@ -154,9 +190,7 @@ class NumericalMethod:
         raise LookupError(f"{cls.__qualname__} is abstract and has no card")
 
     def _repr_markdown_(self) -> str:
-        from methodcard.render import markdown
-
-        return markdown(self.card(), title=True)
+        return self.card()._repr_markdown_()
 
     def _repr_latex_(self) -> str:
         from methodcard.render import latex

@@ -2,13 +2,13 @@ name: Docs
 
 # The Astro + Starlight site in docs/: hand-written pages, the executed notebooks and the API
 # reference. Built on every push and pull request with the shared workflow of
-# max-models/starlight-theme; deployed to GitHub Pages from devel.
+# max-models/maxpages; deployed to GitHub Pages from devel.
 
 on:
   push:
     branches: ["main", "devel"]
+  # any base: a stacked pull request targets the branch below it
   pull_request:
-    branches: ["main", "devel"]
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   docs:
-    uses: max-models/starlight-theme/.github/workflows/docs.yml@v0.7.1
+    uses: max-models/maxpages/.github/workflows/docs.yml@v0
     with:
       smoke-paths: |
         getting-started/installation/index.html
@@ -32,3 +32,20 @@ jobs:
         api/methodcard/card/index.html
         development/design/index.html
         examples/method-cards/method_cards.ipynb
+
+  # The one check that a PR into devel requires: it fails unless every job above passed.
+  docs-ok:
+    if: always()
+    needs: [docs]
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check that every job passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          MAY_SKIP: ""
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e --arg skip "$MAY_SKIP" 'all(to_entries[];
+            .value.result == "success"
+            or (.value.result == "skipped" and (.key | IN($skip | split(" ")[]))))' > /dev/null
