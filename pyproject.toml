@@ -4,7 +4,7 @@ requires = [ "setuptools", "wheel" ]
 
 [project]
 name = "methodcard"
-version = "0.1.0"
+version = "0.2.0"
 description = "The math of each numerical method, declared once and shown in its docs and tests."
 readme = "README.md"
 keywords = [ "documentation", "griffe", "numerical methods", "pytest", "verification" ]
